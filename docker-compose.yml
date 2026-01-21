@@ -1,0 +1,135 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      timeout: 5s
+    networks:
+      - etl-network
+
+  webserver:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: webserver
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+      AIRFLOW__CORE__ENABLE_XCOM_PICKLING: 'true'
+      S3_INPUT_BUCKET: ${S3_INPUT_BUCKET:-}
+      S3_OUTPUT_BUCKET: ${S3_OUTPUT_BUCKET:-}
+      S3_SOURCE1_PATH: ${S3_SOURCE1_PATH:-source1_supply_chain.parquet}
+      S3_SOURCE2_PATH: ${S3_SOURCE2_PATH:-source2_financial.parquet}
+      S3_OUTPUT_PATH: ${S3_OUTPUT_PATH:-processed/}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      ETL_OUTPUT_FORMAT: ${ETL_OUTPUT_FORMAT:-parquet}
+      SAVE_INTERMEDIATE: ${SAVE_INTERMEDIATE:-false}
+      ICEBERG_ENABLED: ${ICEBERG_ENABLED:-false}
+      ICEBERG_TABLE_PATH: ${ICEBERG_TABLE_PATH:-}
+      ICEBERG_S3_LOCATION: ${ICEBERG_S3_LOCATION:-}
+      ICEBERG_PARTITION_KEY: ${ICEBERG_PARTITION_KEY:-}
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./etl_pipeline:/opt/airflow/etl_pipeline
+      - ./logs:/opt/airflow/logs
+      - ./plugins:/opt/airflow/plugins
+      - ./.env:/opt/airflow/.env:ro
+    ports:
+      - "8080:8080"
+    networks:
+      - etl-network
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: scheduler
+    depends_on:
+      postgres:
+        condition: service_healthy
+      webserver:
+        condition: service_healthy
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+      AIRFLOW__CORE__ENABLE_XCOM_PICKLING: 'true'
+      S3_INPUT_BUCKET: ${S3_INPUT_BUCKET:-}
+      S3_OUTPUT_BUCKET: ${S3_OUTPUT_BUCKET:-}
+      S3_SOURCE1_PATH: ${S3_SOURCE1_PATH:-source1_supply_chain.parquet}
+      S3_SOURCE2_PATH: ${S3_SOURCE2_PATH:-source2_financial.parquet}
+      S3_OUTPUT_PATH: ${S3_OUTPUT_PATH:-processed/}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      ETL_OUTPUT_FORMAT: ${ETL_OUTPUT_FORMAT:-parquet}
+      SAVE_INTERMEDIATE: ${SAVE_INTERMEDIATE:-false}
+      ICEBERG_ENABLED: ${ICEBERG_ENABLED:-false}
+      ICEBERG_TABLE_PATH: ${ICEBERG_TABLE_PATH:-}
+      ICEBERG_S3_LOCATION: ${ICEBERG_S3_LOCATION:-}
+      ICEBERG_PARTITION_KEY: ${ICEBERG_PARTITION_KEY:-}
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./etl_pipeline:/opt/airflow/etl_pipeline
+      - ./logs:/opt/airflow/logs
+      - ./plugins:/opt/airflow/plugins
+      - ./.env:/opt/airflow/.env:ro
+    networks:
+      - etl-network
+    restart: always
+
+  etl:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: etl
+    environment:
+      S3_INPUT_BUCKET: ${S3_INPUT_BUCKET:-}
+      S3_OUTPUT_BUCKET: ${S3_OUTPUT_BUCKET:-}
+      S3_SOURCE1_PATH: ${S3_SOURCE1_PATH:-source1_supply_chain.parquet}
+      S3_SOURCE2_PATH: ${S3_SOURCE2_PATH:-source2_financial.parquet}
+      S3_OUTPUT_PATH: ${S3_OUTPUT_PATH:-processed/}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      ETL_OUTPUT_FORMAT: ${ETL_OUTPUT_FORMAT:-parquet}
+      SAVE_INTERMEDIATE: ${SAVE_INTERMEDIATE:-false}
+      ICEBERG_ENABLED: ${ICEBERG_ENABLED:-false}
+      ICEBERG_TABLE_PATH: ${ICEBERG_TABLE_PATH:-}
+      ICEBERG_S3_LOCATION: ${ICEBERG_S3_LOCATION:-}
+      ICEBERG_PARTITION_KEY: ${ICEBERG_PARTITION_KEY:-}
+    volumes:
+      - ./etl_pipeline:/opt/airflow/etl_pipeline
+      - ./.env:/opt/airflow/.env:ro
+    networks:
+      - etl-network
+    profiles:
+      - standalone
+
+volumes:
+  postgres-db-volume:
+
+networks:
+  etl-network:
+    driver: bridge
