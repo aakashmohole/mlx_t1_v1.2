@@ -3,7 +3,7 @@
 set -e
 
 echo "Initializing Airflow database..."
-airflow db init
+airflow db migrate
 
 echo "Creating admin user..."
 airflow users create \
@@ -13,6 +13,6 @@ airflow users create \
     --role Admin \
     --email admin@example.com \
     --password admin || true
-
+airflow db migrate
 echo "Starting Airflow webserver..."
-exec airflow webserver
+exec airflow api-server
