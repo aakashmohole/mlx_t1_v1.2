@@ -3,10 +3,10 @@ import logging
 from pathlib import Path
 from dotenv import load_dotenv
 
-from ml_pipeline.data_reader import create_spark_session, read_from_iceberg_pyiceberg
-from ml_pipeline.feature_engineering import engineer_features, prepare_features_for_training
-from ml_pipeline.model_training import train_logistic_regression, split_data
-from ml_pipeline.model_registry import setup_mlflow, register_model, save_model_metadata
+from data_reader import create_spark_session, read_from_iceberg_pyiceberg
+from feature_engineering import engineer_features, prepare_features_for_training
+from model_training import train_logistic_regression, split_data
+from model_registry import setup_mlflow, register_model, save_model_metadata
 
 logging.basicConfig(
     level=logging.INFO,
