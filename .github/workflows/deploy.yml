@@ -1,0 +1,88 @@
+name: Build and Deploy Docker Compose
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  DOCKER_COMPOSE_VERSION: "2.24.0"
+
+jobs:
+  build:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker images
+        run: |
+          docker compose build
+
+      - name: Test Docker Compose configuration
+        run: |
+          docker compose config
+
+  deploy:
+    name: Deploy to VM
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+
+      - name: Add VM to known hosts
+        run: |
+          ssh-keyscan -H ${{ secrets.VM_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Copy files to VM
+        run: |
+          rsync -avz --exclude '.git' \
+            --exclude 'node_modules' \
+            --exclude '__pycache__' \
+            --exclude '*.pyc' \
+            --exclude '.pytest_cache' \
+            --exclude 'mlruns/' \
+            --exclude 'logs/' \
+            ./ ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}:${{ secrets.VM_DEPLOY_PATH }}
+
+      - name: Deploy on VM
+        run: |
+          ssh ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} << 'DEPLOY_EOF'
+            set -e
+            cd ${{ secrets.VM_DEPLOY_PATH }}
+            
+            # Make deploy script executable
+            chmod +x deploy.sh || true
+            
+            # Run deployment script
+            ./deploy.sh
+          DEPLOY_EOF
+
+      - name: Verify deployment
+        run: |
+          ssh ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} << 'VERIFY_EOF'
+            cd ${{ secrets.VM_DEPLOY_PATH }}
+            echo "=== Container Status ==="
+            docker compose ps
+            echo ""
+            echo "=== Recent Logs ==="
+            docker compose logs --tail=20 || true
+          VERIFY_EOF
