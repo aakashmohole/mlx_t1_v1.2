@@ -1,7 +1,7 @@
 from datetime import timedelta
 from airflow import DAG
-from airflow.operators.python import PythonOperator
-from airflow.utils.dates import days_ago
+from airflow.providers.standard.operators.python import PythonOperator
+import pendulum
 import sys
 import logging
 from pathlib import Path
@@ -36,14 +36,14 @@ default_args = {
     'email_on_retry': False,
     'retries': 1,
     'retry_delay': timedelta(minutes=10),
-    'start_date': days_ago(1),
+    'start_date': pendulum.now().add(days=-1),
 }
 
 dag = DAG(
     'ml_corporate_profit_prediction',
     default_args=default_args,
     description='ML Pipeline: Train model to predict corporate profit threshold from Iceberg table',
-    schedule_interval=timedelta(days=7),
+    schedule=timedelta(days=7),
     catchup=False,
     tags=['ml', 'training', 'profit_prediction', 'iceberg'],
 )

@@ -1,7 +1,8 @@
 from datetime import timedelta
 from airflow import DAG
-from airflow.operators.python import PythonOperator
-from airflow.utils.dates import days_ago
+from airflow.utils.timezone import datetime
+from airflow.providers.standard.operators.python import PythonOperator
+import pendulum
 import sys
 import logging
 from pathlib import Path
@@ -201,14 +202,14 @@ default_args = {
     'email_on_retry': False,
     'retries': 2,
     'retry_delay': timedelta(minutes=5),
-    'start_date': days_ago(1),
+    'start_date': pendulum.now().add(days=-1),
 }
 
 dag = DAG(
     'etl_corporate_registry_pipeline',
     default_args=default_args,
     description='ETL Pipeline for Corporate Registry: Extract, Transform, Load',
-    schedule_interval=timedelta(days=1),
+    schedule=timedelta(days=1),
     catchup=False,
     tags=['etl', 'corporate_registry', 's3'],
 )

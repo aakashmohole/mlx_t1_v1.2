@@ -22,6 +22,16 @@ else:
 
 
 def load_config() -> dict:
+    # Determine if we are running locally or in Docker
+    is_docker = os.path.exists('/.dockerenv') or os.path.exists('/opt/airflow')
+    
+    # If running locally, force local file-based tracking to avoid path issues
+    if not is_docker:
+        tracking_uri = 'file:./mlruns_local'
+        logging.info(f"Running locally detected. Overriding MLflow tracking URI to: {tracking_uri}")
+    else:
+        tracking_uri = os.getenv('MLFLOW_TRACKING_URI', 'file:./mlruns')
+
     config = {
         'iceberg': {
             'database_name': os.getenv('ICEBERG_DATABASE_NAME', 'corporate_db'),
@@ -42,7 +52,7 @@ def load_config() -> dict:
             'model_name': os.getenv('MODEL_NAME', 'corporate_profit_predictor'),
         },
         'mlflow': {
-            'tracking_uri': os.getenv('MLFLOW_TRACKING_URI', 'file:./mlruns'),
+            'tracking_uri': tracking_uri,
             'experiment_name': os.getenv('MLFLOW_EXPERIMENT_NAME', 'corporate_profit_prediction'),
         }
     }
